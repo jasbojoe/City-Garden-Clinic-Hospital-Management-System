@@ -2,22 +2,22 @@ import { z } from 'zod'
 
 export const PatientInsertSchema = z.object({
   facilityId: z.string().uuid(),
-  firstName: z.string().min(1),
-  middleName: z.string().nullable().optional(),
-  lastName: z.string().min(1),
+  firstName: z.string().trim().min(1).max(100),
+  middleName: z.string().trim().max(100).nullable().optional(),
+  lastName: z.string().trim().min(1).max(100),
   dateOfBirth: z.string().date().nullable().optional(),
   dateOfBirthEstimated: z.boolean().default(false),
   gender: z.enum(['Male', 'Female', 'Other']).nullable().optional(),
-  phonePrimary: z.string().nullable().optional(),
-  phoneSecondary: z.string().nullable().optional(),
-  email: z.string().email().nullable().optional(),
-  addressLine1: z.string().nullable().optional(),
-  addressLine2: z.string().nullable().optional(),
-  city: z.string().nullable().optional(),
-  region: z.string().nullable().optional(),
-  country: z.string().default('SL'),
+  phonePrimary: z.string().trim().max(40).nullable().optional(),
+  phoneSecondary: z.string().trim().max(40).nullable().optional(),
+  email: z.string().trim().max(254).email().nullable().optional(),
+  addressLine1: z.string().trim().max(200).nullable().optional(),
+  addressLine2: z.string().trim().max(200).nullable().optional(),
+  city: z.string().trim().max(120).nullable().optional(),
+  region: z.string().trim().max(120).nullable().optional(),
+  country: z.string().trim().min(1).max(100).default('Sierra Leone'),
   status: z.enum(['active', 'admitted', 'discharged', 'inactive']).default('active'),
-})
+}).strict()
 
 export const AppointmentInsertSchema = z.object({
   patientId: z.string().uuid(),
@@ -61,7 +61,56 @@ export const PaymentInsertSchema = z.object({
   reference: z.string().nullable().optional(),
 })
 
-export const PatientDemographicsSchema = PatientInsertSchema.omit({ facilityId: true })
+export const PatientDemographicsSchema = PatientInsertSchema.omit({ facilityId: true, status: true }).strict()
+
+export const PatientContactSchema = z.object({
+  patientId: z.string().uuid(),
+  contactId: z.string().uuid().nullable().optional(),
+  contactType: z.enum(['emergency', 'next_of_kin', 'guardian', 'other']),
+  fullName: z.string().trim().min(1).max(160),
+  relationship: z.string().trim().max(100).nullable().optional(),
+  phone: z.string().trim().min(1).max(40),
+  address: z.string().trim().max(500).nullable().optional(),
+  isPrimary: z.boolean().default(false),
+}).strict()
+
+export const PatientIdentifierSchema = z.object({
+  patientId: z.string().uuid(),
+  identifierId: z.string().uuid().nullable().optional(),
+  identifierType: z.enum(['national_id', 'passport', 'insurance', 'legacy_folder', 'other']),
+  identifierValue: z.string().trim().min(1).max(160),
+  issuedBy: z.string().trim().max(120).nullable().optional(),
+}).strict()
+
+export const PatientAllergySchema = z.object({
+  patientId: z.string().uuid(),
+  allergyId: z.string().uuid().nullable().optional(),
+  allergen: z.string().trim().min(1).max(160),
+  reaction: z.string().trim().max(500).nullable().optional(),
+  severity: z.enum(['mild', 'moderate', 'severe', 'unknown']).default('unknown'),
+  status: z.enum(['active', 'resolved', 'entered_in_error']).default('active'),
+}).strict()
+
+export const PatientRegistrationSchema = PatientInsertSchema.extend({
+  requestId: z.string().uuid(),
+  confirmPossibleDuplicate: z.boolean().default(false),
+  allergies: z.array(z.string().trim().min(1).max(160)).max(20).default([]),
+  emergencyContact: z.object({
+    fullName: z.string().trim().min(1).max(160),
+    relationship: z.string().trim().max(100).nullable().optional(),
+    phone: z.string().trim().min(1).max(40),
+  }).strict().optional(),
+  nextOfKin: z.object({
+    fullName: z.string().trim().min(1).max(160),
+    relationship: z.string().trim().max(100).nullable().optional(),
+    phone: z.string().trim().min(1).max(40),
+  }).strict().optional(),
+}).strict()
+
+export type PatientContactInput = z.infer<typeof PatientContactSchema>
+export type PatientIdentifierInput = z.infer<typeof PatientIdentifierSchema>
+export type PatientAllergyInput = z.infer<typeof PatientAllergySchema>
+export type PatientRegistrationInput = z.infer<typeof PatientRegistrationSchema>
 
 export const StaffCreateSchema = z.object({
   employeeNumber: z.string().trim().min(1).max(50),

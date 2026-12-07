@@ -1,57 +1,46 @@
-# Implementation status — Phase 2C
+# Implementation Status — Phase 2D
 
-## Implemented
+Updated: 2026-12-07
 
-- Existing foundation, RLS, audit triggers, patient registration RPC, MRN sequencing, and idempotency are retained.
-- Migration `patient_management` is applied to Supabase project `pxsgqfgrokblrsyjsypt`. It adds permission-checked database RPCs for demographic edits, identifier create/update, emergency/contact create/update, and allergy create/update. Added audit coverage for identifier/allergy updates and contact insert/update/delete.
-- The initial administrator bootstrap is still first-user-only and service-role-only. It now requires a verified Auth account with explicit one-time `raw_app_meta_data.cgc_initial_admin_authorized=true` approval, consumes that marker on success, and writes a bootstrap audit event. A follow-up guard ensures null metadata cannot bypass the approval check.
-- Existing sign-in, password recovery/reset pages, SSR auth callback, and session-refresh proxy exist.
+## Current milestone
 
-## Not implemented or unverified
+Phase 2D application changes are implemented on `v0/phase-2d-patient-management`. Typecheck, build, and browser smoke checks are complete; review, authorized account-level tests, and merge are pending. The existing environment split is preserved: Production uses Supabase, Preview and Development use read-only Demo. This work did not change deployment configuration, apply a database migration, or write patient data to Supabase.
 
-- The clinic-authorized initial Super Administrator remains unchanged. Read-only aggregate checks on 2026-11-19 found one active Super Administrator profile linked to an email-confirmed Auth account, with `staff.read`, `staff.invite`, `staff.roles.assign`, `staff.update`, and `departments.manage`. This confirms database/Auth/role state, not successful login. The current browser preview is in demo mode, so login and access to the real Staff Management interface remain unverified. Do not rerun bootstrap or modify/recreate this account.
-- Staff administration is implemented in the `v0/phase-2c-staff-management` feature branch: scoped directory/profile management, invitation and resend actions, primary facility/department assignment, role assignment, suspension/reactivation, and permission-gated department creation. The `staff_management_admin` and `staff_invite_preflight` migrations are now present in the live ledger. The preflight migration was applied through Supabase MCP after its dependencies and guards were checked; its live function owner, SECURITY DEFINER setting, fixed search_path, and execution grants were verified. No staff invitation was sent and no new Auth or staff account was created.
-- Patient profile edit, identifier/contact/allergy management UI and registration-history UI are not implemented. The new database RPCs exist but are not yet called by the application.
-- The operator-provisioned Super Administrator exists, but administrator login was not tested here because no credentials or authenticated browser session were provided. No synthetic staff accounts were created. Logout, invitation delivery, role escalation, suspension, RLS isolation, and staff audit content are not end-to-end tested.
-- Supabase Auth's public-signup configuration cannot be established from the connected database schema/API used here. Do not enable live backend mode until an operator verifies it is off.
-- Clinical, admissions, appointment, laboratory, pharmacy, billing, and other modules remain demo/unconnected. The app is not approved for real patient information or clinical production use.
+## Implemented in this branch
 
-## Initial administrator setup
+- Paginated patient directory with server-side search by name, MRN, and phone; status and authorized-facility filters.
+- Patient registration through the existing `register_patient` RPC. The database continues to generate unique MRNs and enforce idempotency by actor/request ID.
+- Duplicate check by exact first/last name within the selected facility. A confirmation prompt appears before registration; no duplicate candidate details are exposed.
+- Demographic profile and editing through `update_patient_demographics`.
+- Emergency contact/next-of-kin management, identifiers, and allergy entry/edit through the existing permission-checked RPCs.
+- Registration and modification timeline using the existing `audit_logs` table and database triggers. Audit events are displayed only when `audit.read` is granted.
+- Server-side active-staff verification, facility-scoped permission checks, input validation, and generic service errors. RLS and the database RPC permission checks remain authoritative.
+- Demo-mode mutation guards. Preview/Development stay read-only and do not call patient mutation RPCs.
+- Permission constants aligned with the live database codes (`patients.read_demographics`, `patients.register`, `patients.allergies.read`, `audit.read`, etc.).
 
-The one-time bootstrap is complete. Do not run `bootstrap_first_super_administrator` again, create a second Super Administrator, or edit the initial administrator through staff-management workflows. The initial account remains protected in the staff-management database functions.
+## Existing database foundations reused
 
-## Applied migration status
+The app uses the existing patient tables and RPCs: idempotent `register_patient`, MRN generation, patient-registration requests, demographic/contact/identifier/allergy RPCs, and existing audit triggers. A narrowly scoped migration, `202612070001_patient_registration_allergy_permission.sql`, is included in this review branch to require `patients.allergies.record` when `register_patient` receives allergy rows. It has not been applied to the connected Production database; apply it only after review/approval.
 
-Live Supabase migration ledger snapshot from 2026-11-19:
+Read-only schema/policy/grant inspection confirmed authenticated table access is SELECT-only for the patient registry and that patient mutations are routed through the existing RPCs. No patient rows or credentials were inspected.
 
-- `20261117012323` — `foundation_security`
-- `20261117015320` — `foreign_key_indexes`
-- `20261117015357` — `patient_registration`
-- `20261117015517` — `unused`
-- `20261117022400` — `patient_registry_hardening`
-- `20261117022447` — `patient_registration_idempotency`
-- `20261117131619` — `patient_management` (repository migration `202611170006_patient_management`)
-- `20261117131727` — `bootstrap_null_guard` (repository migration `202611170007_bootstrap_null_guard`)
-- `20261118162110` — `staff_management_admin` (repository migration `202611180001_staff_management`)
-- `20261119150202` — `staff_invite_preflight` (repository migration `202611180002_staff_invite_preflight.sql`)
+## Verification
 
-The invitation-preflight migration was absent from the ledger and its function absent from `pg_proc` before application. Its referenced columns, RLS state, and permission-helper definitions were checked; the migration was then applied through Supabase MCP and verified in both the ledger and live catalog. The preflight and staff RPCs are owned by `postgres`, are `SECURITY DEFINER`, pin `search_path=""`, deny `anon`, and grant execution to `authenticated` (the live ACL also includes `service_role`; no `PUBLIC` ACL entry). The preflight checks active facility/department, valid non-Super-Administrator roles, duplicate emails, and `staff.invite` plus `staff.roles.assign` before the app sends an Auth invitation. Earlier ledger entries were checked for presence only in this task; their complete database objects were not re-audited.
+- `pnpm typecheck`: passed after final code edits.
+- `pnpm build`: passed; Next.js generated `/patients`, `/patients/[id]`, `/patients/[id]/edit`, and `/patients/new`.
+- Browser smoke checks passed in Demo mode: search by name, active status filtering, page 2 navigation, patient profile rendering, registration read-only guard, and responsive cards at 390×844. A hydration mismatch in the existing Demo QR payload was corrected; a fresh profile session showed no browser errors.
+- Authenticated authorized/denied CRUD and facility-isolation tests: not run. No approved isolated Supabase test account/environment was available; no synthetic identities or patient rows were created in Production.
+- Supabase schema and permission metadata were inspected read-only. The migration exists only in the branch; no DDL was applied and no database writes were issued.
 
-## Security advisor findings — 2026-11-19
+## Release blockers and known limitations
 
-- The Supabase security advisor reports 11 authenticated-callable `SECURITY DEFINER` RPC warnings, including the staff invitation preflight. Staff RPCs reviewed here use fixed empty search paths and explicit permission checks; runtime role tests remain outstanding. [Advisor remediation](https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable).
-- The advisor reports RLS enabled without policies on `public.patient_registration_requests`. Live table grants were limited to `postgres` and `service_role`; no direct `anon` or `authenticated` grants were present. [Advisor remediation](https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy).
-- The advisor reports Supabase Auth leaked-password protection is disabled. This project-level setting was not changed as part of PR #5. [Supabase guidance](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection).
+- The previously reported credential exposure remains a release blocker until an operator confirms rotation. This implementation neither reads nor rotates credentials.
+- Account-level RLS and role-matrix tests must be run with approved synthetic accounts in an isolated environment before Production use. The existing Super Administrator account was not modified or recreated.
+- The Auth public-signup and MFA settings still require operator verification.
+- Next-of-kin registration is a follow-up `save_patient_contact` RPC after atomic patient registration. If that second operation fails, the patient remains registered and the UI reports the incomplete contact so it can be added from the profile.
+- Duplicate matching is intentionally a possible-duplicate warning based on exact first/last name, not a hard uniqueness constraint or automated merge.
+- Appointments, encounters, laboratory, pharmacy, billing, admissions, and migration documents remain unconnected to the live registry; their Demo data is not shown in the Supabase-backed patient profile.
 
-## Validation
+## Next milestone
 
-- `pnpm typecheck`: passed on 2026-11-19.
-- `pnpm build`: passed on 2026-11-19.
-- Supabase migrations `patient_management` and `bootstrap_null_guard`: applied successfully.
-- Live grant check: bootstrap execution is denied to `anon` and `authenticated`, allowed to `service_role`, and retains `search_path=""`.
-- Live aggregate check: one active staff profile, one `super_administrator` assignment, and one bootstrap audit event. Authenticated role has no INSERT/UPDATE/DELETE privileges on `audit_logs` and no direct UPDATE on `patient_identifiers`.
-- No Auth-backed tests, RLS isolation tests, patient CRUD tests, audit event-content checks, role-matrix tests, or invitation/callback/suspension workflows were run. No approved synthetic staff identity was provided or created, and no invitation email was sent. A browser check of `/staff` rendered `Prototype Demo — Sample Data`; it did not reach the Supabase-backed Staff Management interface.
-- No test script, test files, or configured test runner were found. `pnpm lint` could not run because the workspace has no `eslint` executable.
-- Code review only: the invitation preflight and create RPCs both require `staff.invite` and `staff.roles.assign`, reject `super_administrator` assignment, and the update RPC prevents self role/status/facility changes and protects the existing Super Administrator. These controls have not been exercised with authenticated test identities.
-- Review caveat: Auth invitation email and the staff-profile RPC are separate systems. If email sending succeeds but profile creation fails, the action surfaces that partial state and warns not to retry, but it does not automatically reconcile or revoke the pending Auth account. Resend similarly reports an audit warning if email succeeds but audit logging fails. These failure paths remain untested and should be resolved or accepted before production release.
-- Scope review: the PR changes staff UI/actions, shared navigation, auth actions, permission constants, docs, and staff migrations; no patient registry implementation or patient migration files changed.
+Phase 2E — connect facility-scoped appointments and queue workflows, beginning with schema/permission review and synthetic authorization testing in an isolated Supabase environment.

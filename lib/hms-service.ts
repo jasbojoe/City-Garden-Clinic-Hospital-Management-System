@@ -29,10 +29,10 @@ export function getPatientAuditEvents(patientId: string) {
   return auditEvents.filter((event) => event.entityId === patientId || event.entity === "Encounter")
 }
 
-export function createPatientQrPayload(patientId: string): QrPatientPayload | null {
+export function createPatientQrPayload(patientId: string, issuedAt = new Date().toISOString()): QrPatientPayload | null {
   const patient = patients.find((item) => item.id === patientId)
   if (!patient) return null
-  return { version: 1, patientId: patient.id, mrn: patient.mrn, name: patient.name, issuedAt: new Date().toISOString() }
+  return { version: 1, patientId: patient.id, mrn: patient.mrn, name: patient.name, issuedAt }
 }
 
 export function parsePatientQrPayload(raw: string) {

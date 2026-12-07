@@ -11,69 +11,101 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { PageHeader } from '@/components/hms/page-header'
 import { registerPatientAction } from '@/app/(dashboard)/patients/actions'
 import type { RegistrationFacility } from '@/lib/services/patients'
 
 export function PatientRegistrationForm({ facilities }: { facilities: RegistrationFacility[] }) {
   const router = useRouter()
+  const formRef = useRef<HTMLFormElement>(null)
   const requestId = useRef<string | null>(null)
   const [facilityId, setFacilityId] = useState(facilities[0]?.id ?? '')
   const [gender, setGender] = useState<string>('')
   const [isSaving, setIsSaving] = useState(false)
+  const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false)
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (isSaving) return
+  async function submitPatient(confirmPossibleDuplicate: boolean) {
+    if (isSaving || !formRef.current) return
     setIsSaving(true)
     requestId.current ??= crypto.randomUUID()
 
-    const form = new FormData(event.currentTarget)
-    const allergies = String(form.get('allergies') ?? '')
-      .split(',')
-      .map((allergy) => allergy.trim())
-      .filter(Boolean)
+    try {
+      const form = new FormData(formRef.current)
+      const allergies = String(form.get('allergies') ?? '')
+        .split(',')
+        .map((allergy) => allergy.trim())
+        .filter(Boolean)
+      const emergencyName = String(form.get('ecName') ?? '').trim()
+      const emergencyPhone = String(form.get('ecPhone') ?? '').trim()
+      const nextOfKinName = String(form.get('nokName') ?? '').trim()
+      const nextOfKinPhone = String(form.get('nokPhone') ?? '').trim()
 
-    const result = await registerPatientAction({
-      requestId: requestId.current,
-      facilityId,
-      firstName: form.get('firstName'),
-      middleName: String(form.get('middleName') ?? '').trim() || undefined,
-      lastName: form.get('lastName'),
-      dateOfBirth: String(form.get('dob') ?? '') || undefined,
-      dateOfBirthEstimated: false,
-      gender: gender || undefined,
-      phonePrimary: String(form.get('phone') ?? '').trim() || undefined,
-      email: String(form.get('email') ?? '').trim() || undefined,
-      addressLine1: String(form.get('address') ?? '').trim() || undefined,
-      city: String(form.get('city') ?? '').trim() || undefined,
-      region: String(form.get('region') ?? '').trim() || undefined,
-      country: 'Sierra Leone',
-      allergies,
-      emergencyContactName: String(form.get('ecName') ?? '').trim() || undefined,
-      emergencyContactPhone: String(form.get('ecPhone') ?? '').trim() || undefined,
-    })
-
-    setIsSaving(false)
-    if (!result.ok) {
-      toast.error('Patient was not registered', { description: result.message })
-      return
-    }
-
-    if (result.possibleDuplicate) {
-      toast.warning('Possible duplicate patient', {
-        description: 'A patient with the same name already exists at this facility. Please verify the new record.',
+      const result = await registerPatientAction({
+        requestId: requestId.current,
+        confirmPossibleDuplicate,
+        facilityId,
+        firstName: form.get('firstName'),
+        middleName: String(form.get('middleName') ?? '').trim() || undefined,
+        lastName: form.get('lastName'),
+        dateOfBirth: String(form.get('dob') ?? '') || undefined,
+        dateOfBirthEstimated: form.get('dobEstimated') === 'on',
+        gender: gender || undefined,
+        phonePrimary: String(form.get('phone') ?? '').trim() || undefined,
+        email: String(form.get('email') ?? '').trim() || undefined,
+        addressLine1: String(form.get('address') ?? '').trim() || undefined,
+        city: String(form.get('city') ?? '').trim() || undefined,
+        region: String(form.get('region') ?? '').trim() || undefined,
+        country: 'Sierra Leone',
+        allergies,
+        emergencyContact: emergencyName || emergencyPhone ? {
+          fullName: emergencyName,
+          relationship: String(form.get('ecRelationship') ?? '').trim() || undefined,
+          phone: emergencyPhone,
+        } : undefined,
+        nextOfKin: nextOfKinName || nextOfKinPhone ? {
+          fullName: nextOfKinName,
+          relationship: String(form.get('nokRelationship') ?? '').trim() || undefined,
+          phone: nextOfKinPhone,
+        } : undefined,
       })
-    } else {
-      toast.success('Patient registered', { description: `MRN ${result.mrn}` })
+
+      if (!result.ok) {
+        if ('needsDuplicateConfirmation' in result && result.needsDuplicateConfirmation) {
+          setDuplicateDialogOpen(true)
+          return
+        }
+        toast.error('Patient was not registered', { description: result.message })
+        return
+      }
+
+      setDuplicateDialogOpen(false)
+      if (result.warning) {
+        toast.warning('Patient registered with a follow-up item', { description: result.warning })
+      } else if (result.possibleDuplicate) {
+        toast.warning('Patient registered after duplicate review', { description: 'Please verify the existing record before continuing care.' })
+      } else {
+        toast.success('Patient registered', { description: result.mrn ? `MRN ${result.mrn}` : 'Open the patient profile to confirm the MRN.' })
+      }
+      router.push(`/patients/${result.patientId}`)
+      router.refresh()
+    } catch {
+      toast.error('Patient was not registered', { description: 'The request could not be completed. Retry safely using the same form.' })
+    } finally {
+      setIsSaving(false)
     }
-    router.push(`/patients/${result.patientId}`)
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    void submitPatient(false)
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+    <>
+    <form ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-6">
       <PageHeader title="Register New Patient" description="Create a secure patient record for the selected facility.">
-        <Button type="button" variant="outline" render={<Link href="/patients" />}>
+        <Button type="button" variant="outline" nativeButton={false} render={<Link href="/patients" />}>
           <ArrowLeft data-icon="inline-start" />
           Back
         </Button>
@@ -119,6 +151,7 @@ export function PatientRegistrationForm({ facilities }: { facilities: Registrati
                   <Field><FieldLabel htmlFor="middleName">Middle name</FieldLabel><Input id="middleName" name="middleName" autoComplete="additional-name" maxLength={100} /></Field>
                   <Field><FieldLabel htmlFor="lastName">Last name</FieldLabel><Input id="lastName" name="lastName" autoComplete="family-name" maxLength={100} required /></Field>
                   <Field><FieldLabel htmlFor="dob">Date of birth</FieldLabel><Input id="dob" name="dob" type="date" /></Field>
+                  <Field className="justify-end"><FieldLabel htmlFor="dobEstimated" className="flex items-center gap-2"><input id="dobEstimated" name="dobEstimated" type="checkbox" /> Date of birth is estimated</FieldLabel></Field>
                   <Field>
                     <FieldLabel htmlFor="gender">Gender</FieldLabel>
                     <Select value={gender} onValueChange={(value) => value && setGender(value)}>
@@ -156,15 +189,30 @@ export function PatientRegistrationForm({ facilities }: { facilities: Registrati
             <CardHeader><CardTitle>Medical &amp; Emergency</CardTitle><CardDescription>Allergy warnings and next-of-kin details.</CardDescription></CardHeader>
             <CardContent>
               <FieldGroup>
-                <Field>
-                  <FieldLabel htmlFor="allergies">Known allergies</FieldLabel>
-                  <Input id="allergies" name="allergies" maxLength={1200} placeholder="e.g. Penicillin, Latex (comma separated)" />
-                  <FieldDescription>Leave blank if there are no known allergies. Allergies are saved with the patient record.</FieldDescription>
-                </Field>
+                {facilities.find((facility) => facility.id === facilityId)?.canRecordAllergies ? (
+                  <Field>
+                    <FieldLabel htmlFor="allergies">Known allergies</FieldLabel>
+                    <Input id="allergies" name="allergies" maxLength={1200} placeholder="e.g. Penicillin, Latex (comma separated)" />
+                    <FieldDescription>Leave blank if there are no known allergies. Allergy entry requires this facility&apos;s allergy-record permission.</FieldDescription>
+                  </Field>
+                ) : (
+                  <p className="text-sm text-muted-foreground">Allergy entry is restricted to staff with allergy-record permission and can be added from an authorized clinical account.</p>
+                )}
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                   <Field><FieldLabel htmlFor="ecName">Emergency contact name</FieldLabel><Input id="ecName" name="ecName" autoComplete="off" maxLength={160} /></Field>
+                  <Field><FieldLabel htmlFor="ecRelationship">Relationship</FieldLabel><Input id="ecRelationship" name="ecRelationship" maxLength={100} /></Field>
                   <Field><FieldLabel htmlFor="ecPhone">Emergency contact phone</FieldLabel><Input id="ecPhone" name="ecPhone" type="tel" maxLength={40} /></Field>
                 </div>
+                {facilities.find((facility) => facility.id === facilityId)?.canManageContacts ? (
+                  <div className="flex flex-col gap-4 border-t pt-4">
+                    <div><p className="text-sm font-medium">Next of kin</p><p className="text-sm text-muted-foreground">Optional. Saved as a separate contact record.</p></div>
+                    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                      <Field><FieldLabel htmlFor="nokName">Next-of-kin name</FieldLabel><Input id="nokName" name="nokName" autoComplete="off" maxLength={160} /></Field>
+                      <Field><FieldLabel htmlFor="nokRelationship">Relationship</FieldLabel><Input id="nokRelationship" name="nokRelationship" maxLength={100} /></Field>
+                      <Field><FieldLabel htmlFor="nokPhone">Next-of-kin phone</FieldLabel><Input id="nokPhone" name="nokPhone" type="tel" maxLength={40} /></Field>
+                    </div>
+                  </div>
+                ) : null}
               </FieldGroup>
             </CardContent>
           </Card>
@@ -172,7 +220,7 @@ export function PatientRegistrationForm({ facilities }: { facilities: Registrati
 
         <div className="flex flex-col gap-6">
           <Card>
-            <CardHeader><CardTitle>Not yet connected</CardTitle><CardDescription>Additional patient modules are not included in this registry workflow.</CardDescription></CardHeader>
+            <CardHeader><CardTitle>Patient record scope</CardTitle><CardDescription>Only fields connected to the patient registry are saved here.</CardDescription></CardHeader>
             <CardContent className="flex flex-col gap-2 text-sm text-muted-foreground">
               <p>Blood group, insurance, and department assignments are not saved by patient registration yet.</p>
               <p>Clinical records remain unavailable in backend mode until their database workflows are connected.</p>
@@ -189,5 +237,18 @@ export function PatientRegistrationForm({ facilities }: { facilities: Registrati
         </div>
       </div>
     </form>
+    <Dialog open={duplicateDialogOpen} onOpenChange={setDuplicateDialogOpen}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Possible duplicate patient</DialogTitle>
+          <DialogDescription>A patient with the same first and last name is already registered at this facility. The system has not created another record yet. Review the existing chart before you continue.</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={isSaving} onClick={() => setDuplicateDialogOpen(false)}>Review details</Button>
+          <Button type="button" disabled={isSaving} onClick={() => void submitPatient(true)}>{isSaving ? 'Checking…' : 'Confirm and register'}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   )
 }

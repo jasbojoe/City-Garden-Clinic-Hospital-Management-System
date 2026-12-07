@@ -9,9 +9,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import type { Patient } from "@/lib/data"
 import { createPatientQrPayload } from "@/lib/hms-service"
 
-export function PatientQrCard({ patient }: { patient: Patient }) {
+export function PatientQrCard({ patient, issuedAt }: { patient: Patient; issuedAt: string }) {
   const [shared, setShared] = useState(false)
-  const payload = createPatientQrPayload(patient.id)
+  const payload = createPatientQrPayload(patient.id, issuedAt)
   const encodedPayload = payload ? JSON.stringify(payload) : ""
 
   return <Card>

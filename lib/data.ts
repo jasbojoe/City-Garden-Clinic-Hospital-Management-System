@@ -7,8 +7,8 @@ export type Patient = {
   id: string
   mrn: string
   name: string
-  gender: "Male" | "Female" | "Other"
-  age: number
+  gender: "Male" | "Female" | "Other" | "Unknown"
+  age: number | null
   dob: string
   phone: string
   email: string
@@ -20,6 +20,20 @@ export type Patient = {
   allergies: string[]
   insurance: string
   emergencyContact: string
+  firstName?: string
+  middleName?: string | null
+  lastName?: string
+  dateOfBirthEstimated?: boolean
+  phoneSecondary?: string | null
+  addressLine1?: string | null
+  addressLine2?: string | null
+  city?: string | null
+  region?: string | null
+  country?: string
+  facilityId?: string
+  facilityName?: string
+  registeredAt?: string
+  updatedAt?: string
 }
 
 export const patients: Patient[] = [

@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/table"
 import { StatusBadge } from "@/components/hms/status-badge"
 import { PatientQrCard } from "@/components/hms/patient-qr-card"
+import { PatientLiveProfile } from "@/components/hms/patient-live-profile"
 import {
   appointments,
   currency,
@@ -41,7 +42,7 @@ import {
   patients,
 } from "@/lib/data"
 import { getPatientAuditEvents, getPatientEncounters } from "@/lib/hms-service"
-import { getPatientById } from "@/lib/services/patients"
+import { getPatientProfile } from "@/lib/services/patients"
 import { dataMode } from "@/lib/services/result"
 
 export default async function PatientProfilePage({
@@ -51,42 +52,22 @@ export default async function PatientProfilePage({
 }) {
   const { id } = await params
   const backendMode = dataMode() === "supabase"
-  const patientResult = backendMode ? await getPatientById(id) : null
-  if (patientResult?.error) {
+  const profileResult = backendMode ? await getPatientProfile(id) : null
+  if (profileResult?.error) {
     return (
       <Card>
-        <CardHeader><CardTitle>Patient record unavailable</CardTitle><CardDescription>{patientResult.error.message}</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Patient record unavailable</CardTitle><CardDescription>{profileResult.error.message}</CardDescription></CardHeader>
       </Card>
     )
   }
-  const patient = backendMode ? patientResult?.data : patients.find((p) => p.id === id)
-  if (!patient) notFound()
-
   if (backendMode) {
-    return (
-      <div className="flex flex-col gap-6">
-        <div className="flex items-center gap-3">
-          <Button variant="outline" size="icon" render={<Link href="/patients" aria-label="Back to patients" />}><ArrowLeft /></Button>
-          <span className="text-sm text-muted-foreground">Patients / {patient.name}</span>
-        </div>
-        <Card>
-          <CardHeader><CardTitle>{patient.name}</CardTitle><CardDescription>Patient demographics from the protected Supabase registry.</CardDescription></CardHeader>
-          <CardContent className="grid gap-4 text-sm sm:grid-cols-2">
-            <p><span className="text-muted-foreground">Medical record number</span><br />{patient.mrn}</p>
-            <p><span className="text-muted-foreground">Date of birth</span><br />{patient.dob || "Not recorded"}</p>
-            <p><span className="text-muted-foreground">Gender</span><br />{patient.gender}</p>
-            <p><span className="text-muted-foreground">Phone</span><br />{patient.phone || "Not recorded"}</p>
-            <p><span className="text-muted-foreground">Email</span><br />{patient.email || "Not recorded"}</p>
-            <p><span className="text-muted-foreground">Address</span><br />{patient.address || "Not recorded"}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>Clinical records unavailable</CardTitle><CardDescription>These workflows are not connected to Supabase yet.</CardDescription></CardHeader>
-          <CardContent className="text-sm text-muted-foreground">Appointments, encounters, laboratory results, prescriptions, invoices, insurance, and documents are intentionally not shown here to avoid presenting demo records as real clinical data.</CardContent>
-        </Card>
-      </div>
-    )
+    if (!profileResult?.data) notFound()
+    return <PatientLiveProfile profile={profileResult.data} />
   }
+
+  const patient = patients.find((p) => p.id === id)
+  if (!patient) notFound()
+  const qrIssuedAt = new Date().toISOString()
 
   const patientAppointments = appointments.filter(
     (a) => a.mrn === patient.mrn,
@@ -121,6 +102,7 @@ export default async function PatientProfilePage({
         <Button
           variant="outline"
           size="icon"
+          nativeButton={false}
           render={<Link href="/patients" aria-label="Back to patients" />}
         >
           <ArrowLeft />
@@ -158,11 +140,11 @@ export default async function PatientProfilePage({
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" render={<Link href="/appointments" />}>
+            <Button variant="outline" nativeButton={false} render={<Link href="/appointments" />}>
               <CalendarPlus data-icon="inline-start" />
               Book appointment
             </Button>
-            <Button render={<Link href="/consultations" />}>
+            <Button nativeButton={false} render={<Link href="/consultations" />}>
               <Stethoscope data-icon="inline-start" />
               Start consultation
             </Button>
@@ -235,7 +217,7 @@ export default async function PatientProfilePage({
                 </div>
               </CardContent>
           </Card>
-          <PatientQrCard patient={patient} />
+            <PatientQrCard patient={patient} issuedAt={qrIssuedAt} />
         </div>
       </TabsContent>
 

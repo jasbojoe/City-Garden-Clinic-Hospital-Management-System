@@ -14,7 +14,7 @@ export default async function NewPatientPage() {
   return (
     <>
       <PageHeader title="Register New Patient" description="Create a secure patient record for an authorized facility.">
-        <Button variant="outline" render={<Link href="/patients" />}>
+        <Button variant="outline" nativeButton={false} render={<Link href="/patients" />}>
           <ArrowLeft data-icon="inline-start" />
           Back
         </Button>
@@ -26,7 +26,7 @@ export default async function NewPatientPage() {
             <CardDescription>{result.error.message}</CardDescription>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            Switch to configured Supabase mode and sign in with an active staff account that has patient registration permission. Demo data is never written as a real patient record.
+            Demo mode is read-only and no live database write is attempted. Production registration requires a signed-in active staff account with patient-registration permission at an authorized facility.
           </CardContent>
         </Card>
       ) : result.data.length === 0 ? (

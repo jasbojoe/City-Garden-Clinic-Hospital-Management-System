@@ -17,6 +17,8 @@ export const permissionCodes = [
   'staff.roles.assign',
   'appointments.create',
   'appointments.view',
+  'appointments.manage',
+  'queue.manage',
   'clinical.view',
   'clinical.write',
   'clinical.finalize',

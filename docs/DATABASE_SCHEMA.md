@@ -20,9 +20,15 @@ The connected Supabase project was inspected before applying incremental changes
 - `patient_contacts`: patient FK and emergency/contact relationship fields.
 - `patient_allergies`: patient FK, allergen/reaction/severity/status and recorder.
 
+## Phase 2E scheduling schema draft — not applied
+
+`supabase/migrations/202612070003_scheduling_queue.sql` defines facility-scoped `appointments`, append-only `appointment_events`, private `appointment_requests`, `queue_entries`, and private `queue_token_counters`. Composite foreign keys bind patient, department, and assigned staff to the same facility. Queue tokens are allocated atomically per facility, department, and Africa/Freetown service date. Tables enable RLS, revoke direct `anon`/`authenticated` grants, and expose only permission-checked security-definer RPCs with an empty `search_path`.
+
+The connected database was inspected read-only and has no appointment/queue tables. This migration is a local draft only; no DDL or synthetic rows were applied. The migration seeds explicit appointment/queue permissions and role grants. Account-level authorization, facility isolation, token concurrency, state transitions, and audit events still require an isolated test project and synthetic authenticated accounts before release.
+
 ## Future encounter-centered clinical data
 
-Appointments, queue entries, encounters, vital-sign observations, clinical notes, lab orders/results, prescriptions, invoices, and payments should be separate relational tables keyed by patient, facility, and encounter. Finalized clinical notes should be immutable or amended through an auditable addendum workflow. No diagnosis or prescription automation is in scope.
+Encounters, vital-sign observations, clinical notes, lab orders/results, prescriptions, invoices, and payments should be separate relational tables keyed by patient, facility, and encounter. Finalized clinical notes should be immutable or amended through an auditable addendum workflow. No diagnosis or prescription automation is in scope.
 
 ## Audit
 
@@ -32,7 +38,7 @@ Appointments, queue entries, encounters, vital-sign observations, clinical notes
 
 Use UUID primary keys, FK constraints, unique facility-scoped identifiers, checks for valid statuses and nonnegative money, indexes on foreign keys and common facility/status/search columns, and consistent `created_at`/`updated_at` handling. The observed `facilities.default_currency` is `character(3)` with default `SLE`.
 
-Applied incremental migrations add foreign-key indexes and harden patient registration. Authenticated users cannot directly insert into `patients` or execute the MRN generator; the default MRN column expression was removed. The `register_patient` security-definer RPC uses an empty `search_path`, checks the authenticated staff member's `patients.register` permission, generates an MRN, and atomically inserts the patient, optional emergency contact, and allergy rows. The private, RLS-enabled `patient_registration_requests` table records `(actor_user_id, request_id) -> patient_id` for safe retries and has no API-role policies or grants.
+Applied incremental migrations add foreign-key indexes and harden patient registration. Authenticated users cannot directly insert into `patients` or execute the MRN generator; the default MRN column expression was removed. The `register_patient` security-definer RPC uses an empty `search_path`, checks the authenticated staff member's `patients.register` permission, generates an MRN, and atomically inserts the patient, optional emergency contact, and allergy rows. The private, RLS-enabled `patient_registration_requests` table records `(actor_user_id, request_id) -> patient_id` for safe retries and has no API-role policies or grants. The dependent Phase 2E branch adds a local, unapplied migration that binds new request ids to a SHA-256 payload fingerprint and checks for a previously committed result before duplicate detection. Legacy rows with no fingerprint still replay without creating another patient, but cannot be checked for changed-payload reuse.
 
 `202611170006_patient_management.sql` adds permission-checked security-definer RPCs for demographic edits, patient identifier create/update, contact create/update, and allergy create/update. Each RPC verifies the patient's facility permission before writing. Audit triggers cover inserts and updates to identifiers and allergies, plus insert/update/delete for contacts. Ordinary API users still cannot write audit rows; no update/delete grants or policies are defined for `audit_logs`.
 

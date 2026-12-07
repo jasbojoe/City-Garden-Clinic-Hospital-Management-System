@@ -359,6 +359,70 @@ export async function createPatient(input: unknown): Promise<ServiceResult<Creat
     const canRegister = await hasStaffPermission(actor.supabase, 'patients.register', parsed.data.facilityId)
     if (!canRegister) return serviceError('You do not have permission to register patients at this facility.')
 
+    const firstName = parsed.data.firstName.trim()
+    const lastName = parsed.data.lastName.trim()
+    const patientPayload = {
+      first_name: firstName,
+      middle_name: parsed.data.middleName || null,
+      last_name: lastName,
+      date_of_birth: parsed.data.dateOfBirth || null,
+      date_of_birth_estimated: parsed.data.dateOfBirthEstimated,
+      gender: parsed.data.gender ?? 'Unknown',
+      phone_primary: parsed.data.phonePrimary || null,
+      phone_secondary: parsed.data.phoneSecondary || null,
+      email: parsed.data.email || null,
+      address_line_1: parsed.data.addressLine1 || null,
+      address_line_2: parsed.data.addressLine2 || null,
+      city: parsed.data.city || null,
+      region: parsed.data.region || null,
+      country: parsed.data.country,
+      next_of_kin: parsed.data.nextOfKin ? {
+        full_name: parsed.data.nextOfKin.fullName,
+        relationship: parsed.data.nextOfKin.relationship || null,
+        phone: parsed.data.nextOfKin.phone,
+        address: null,
+      } : null,
+    }
+    const emergencyContactPayload = parsed.data.emergencyContact ? {
+      full_name: parsed.data.emergencyContact.fullName,
+      relationship: parsed.data.emergencyContact.relationship || null,
+      phone: parsed.data.emergencyContact.phone,
+    } : null
+
+    const { data: previousPatientId, error: retryLookupError } = await actor.supabase.rpc('get_patient_registration_result', {
+      p_facility_id: parsed.data.facilityId,
+      p_patient: patientPayload,
+      p_emergency_contact: emergencyContactPayload,
+      p_allergies: parsed.data.allergies,
+      p_request_id: parsed.data.requestId,
+    })
+    if (retryLookupError) {
+      if (retryLookupError.code === '22023') {
+        return validationError('This request id was already used with different patient details. Restore the original details to retry, or start a new registration after reviewing possible duplicates.')
+      }
+      return serviceError('The registration retry could not be verified. No new patient was created.')
+    }
+
+    if (typeof previousPatientId === 'string') {
+      const { data: savedPatient, error: readError } = await actor.supabase
+        .from('patients')
+        .select('mrn')
+        .eq('id', previousPatientId)
+        .maybeSingle()
+      return {
+        data: {
+          requiresDuplicateConfirmation: false,
+          patientId: previousPatientId,
+          mrn: savedPatient?.mrn ?? null,
+          possibleDuplicate: false,
+          warning: readError || !savedPatient
+            ? 'The patient was registered, but the medical record number could not be confirmed in this response. Open the patient profile before retrying.'
+            : undefined,
+        },
+        error: null,
+      }
+    }
+
     if (parsed.data.nextOfKin) {
       const canManageContacts = await hasStaffPermission(actor.supabase, 'patients.contacts.manage', parsed.data.facilityId)
       if (!canManageContacts) return serviceError('You need patient contact-management permission to add next of kin during registration.')
@@ -368,8 +432,6 @@ export async function createPatient(input: unknown): Promise<ServiceResult<Creat
       if (!canRecordAllergies) return serviceError('Your role cannot record allergy details during registration. No patient record was created.')
     }
 
-    const firstName = parsed.data.firstName.trim()
-    const lastName = parsed.data.lastName.trim()
     const { data: possibleMatches, error: duplicateError } = await actor.supabase
       .from('patients')
       .select('id')
@@ -386,33 +448,8 @@ export async function createPatient(input: unknown): Promise<ServiceResult<Creat
 
     const { data: patientId, error: registrationError } = await actor.supabase.rpc('register_patient', {
       p_facility_id: parsed.data.facilityId,
-      p_patient: {
-        first_name: firstName,
-        middle_name: parsed.data.middleName || null,
-        last_name: lastName,
-        date_of_birth: parsed.data.dateOfBirth || null,
-        date_of_birth_estimated: parsed.data.dateOfBirthEstimated,
-        gender: parsed.data.gender ?? 'Unknown',
-        phone_primary: parsed.data.phonePrimary || null,
-        phone_secondary: parsed.data.phoneSecondary || null,
-        email: parsed.data.email || null,
-        address_line_1: parsed.data.addressLine1 || null,
-        address_line_2: parsed.data.addressLine2 || null,
-        city: parsed.data.city || null,
-        region: parsed.data.region || null,
-        country: parsed.data.country,
-        next_of_kin: parsed.data.nextOfKin ? {
-          full_name: parsed.data.nextOfKin.fullName,
-          relationship: parsed.data.nextOfKin.relationship || null,
-          phone: parsed.data.nextOfKin.phone,
-          address: null,
-        } : null,
-      },
-      p_emergency_contact: parsed.data.emergencyContact ? {
-        full_name: parsed.data.emergencyContact.fullName,
-        relationship: parsed.data.emergencyContact.relationship || null,
-        phone: parsed.data.emergencyContact.phone,
-      } : null,
+      p_patient: patientPayload,
+      p_emergency_contact: emergencyContactPayload,
       p_allergies: parsed.data.allergies,
       p_request_id: parsed.data.requestId,
     })

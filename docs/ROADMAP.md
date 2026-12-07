@@ -2,57 +2,45 @@
 
 Updated: 2026-12-07
 
-## Current milestone — Phase 2D: Complete Patient Management
+## Phase 2D — Complete Patient Management
 
-Phase 2D implementation is on `v0/phase-2d-patient-management`. Patient routes now render in live mode for authenticated active staff, with facility and operation authorization enforced by the patient services and database RPCs. Unfinished operational routes remain blocked in live mode; Demo and Development remain read-only sample environments. The application/data-mode architecture is unchanged.
+Phase 2D implementation is the parent branch `v0/phase-2d-patient-management` (PR #7). The dependent Phase 2E branch adds a safe retry improvement without changing the parent branch or Production.
 
-### Completed
+### Completed in code
 
 - Facility-scoped patient directory, server-side name/MRN/phone search, status/facility filters, and pagination.
-- Registration through the existing database-generated MRN and actor/request-idempotent `register_patient` RPC, including duplicate review before confirmed registration.
+- Registration through the database-generated MRN and actor/request-idempotent `register_patient` RPC, with duplicate review before confirmed registration.
 - Demographic profile/editing, contacts, identifiers, allergies, and permission-gated audit history.
-- Next-of-kin data is now included in the same registration RPC transaction as the patient. Retrying with the same request ID returns the same patient and cannot create a second patient/contact. The review migration adds this behavior plus the registration allergy-permission check.
-- Live routes require an active staff account and role; patient operations check facility-scoped permissions. Unfinished appointments, queue, consultation, laboratory, pharmacy, billing, admissions, migration, reporting, scan, dashboard, and settings pages remain restricted in live mode.
-- The existing read-only Demo behavior and fixture-based Preview/Development experience are preserved.
+- Next of kin is inserted in the same transaction as the patient. The dependent branch adds a private payload fingerprint and a request lookup before duplicate detection, so an identical retry after a lost response returns the committed patient, while changed details cannot reuse that request id.
+- Allergy permission is checked inside the registration RPC. The retry-safety migration is additive; the pending registration migrations have not been applied to Production.
+- Authenticated patient routes use active-staff and facility/operation permission checks. Preview/Development stay on Demo data.
 
-### Verification and release gates
+### Phase 2D release gates
 
-- Nine automated tests cover registration, idempotent next-of-kin retry payload, duplicate confirmation, registration/allergy/contact permission checks, demographic editing, facility isolation, live-module blocking, and preserved Demo rendering. Service authorization tests mock Supabase; they are not authenticated database tests.
-- `pnpm typecheck`, `pnpm build`, and the seven service tests pass. The build includes `/patients`, `/patients/[id]`, `/patients/[id]/edit`, and `/patients/new`; all existing Demo routes remain present.
-- Browser smoke checks confirmed `/patients` and `/appointments` render in Preview/Demo at 1600×851. No authenticated Production-mode browser test was possible.
-- Read-only schema review confirmed the pending migration's patient/contact columns and permission codes exist. The connected database is the Production target; the current registration RPC lacks the new allergy guard, confirming that the review migration is unapplied there. No migration, data write, or test record was applied to Production.
-- The connected Supabase project has no development branches. No isolated authenticated test environment is currently available.
+- Run authenticated allow/deny and cross-facility tests with approved synthetic accounts in an isolated environment; existing unit tests mock Supabase.
+- Apply pending patient migrations only to an explicitly authorized test environment. Do not apply them to Production without explicit approval.
+- Confirm coordinated credential rotation for the previously reported exposure, verify Supabase Auth public-signup/MFA settings, and complete the role/facility authorization matrix.
 
-### Remaining Phase 2D release gates
+## Current milestone — Phase 2E: Appointments and Queue
 
-- Run authenticated allow/deny and cross-facility tests against an isolated Supabase test project/branch using synthetic staff identities and records. Do not use Production for this.
-- Approve and apply the registration safety migration to the intended environment before enabling the updated registration contract there; do not apply it to Production without explicit approval.
-- The previously reported credential exposure remains a Production release blocker until the operator confirms coordinated rotation. No credentials were read or rotated.
-- Verify Supabase Auth public-signup and MFA settings and complete the authorized role/facility matrix.
-- Do not merge/deploy to Production, apply Production migrations, or change the existing Super Administrator account without approval.
+Implementation is on the dependent branch `v0/phase-2e-appointments-queue`. The connected database schema was inspected read-only and has no appointment or queue tables. A local migration draft, server services/actions, permission checks, and Live route UI are implemented. **No Supabase migration, synthetic data, account, or project was created or changed.**
 
-## Next milestone — Phase 2E: Appointments and Queue
+### Implemented in code
 
-### Existing baseline
+- Live appointment and queue routes are separate from the generic restricted module group. The existing Demo screens and fixtures remain in place and make no database writes.
+- Date/facility-filtered daily appointment list and counts; create appointment, cancel, reschedule with append-only history, and check-in operations.
+- Walk-in appointment type, patient/department/clinician selectors, facility ownership checks, and manual staff-selected queue priority.
+- Atomic queue tokens by facility, department, and Sierra Leone service day; waiting, in-consultation, completed, cancelled, and no-show states; elapsed wait time and daily queue counts.
+- Permission-checked server services and `SECURITY DEFINER` RPCs with fixed empty `search_path`. New tables enable RLS, revoke direct API grants, and are accessed only through the functions. Mutations and appointment history produce minimal audit events.
+- Retry-safe appointment creation binds an actor/request id to the submitted booking fields. Replayed check-in returns the existing queue entry rather than allocating another token.
+- A readiness RPC makes the UI fail closed if the scheduling migration is absent. Permissions are checked again at the database boundary; a session or client-provided facility id alone cannot authorize a mutation.
 
-- The appointments screen reads in-memory Demo fixtures and its booking dialog only shows a success toast; it does not persist an appointment.
-- The queue screen keeps status changes in component state and does not persist queue entries or calculate a database-backed wait time/token.
-- `lib/services/appointments.ts` returns fixtures in Demo and `BACKEND_NOT_READY` in Supabase mode.
-- Read-only inspection of the connected database found no appointment or queue tables/policies. Permission constants include `appointments.view` and `appointments.create`; queue check-in/status permissions and live role assignments still need design and database verification.
+### Test and release gates
 
-### Implementation scope
-
-1. Define facility-scoped appointment and queue schemas, constraints, indexes, RLS, audit rules, and server RPC/service boundaries before enabling writes.
-2. Implement appointment booking and a calendar/list view with patient, department, doctor/staff, type, date/time, and status assignment.
-3. Support walk-ins and reception check-in, including validation that the patient and selected department/doctor belong to the selected facility.
-4. Generate queue numbers atomically per facility/service day and department; connect scheduled appointments and walk-ins to queue entries without collisions.
-5. Manage queue states (waiting, called/in service, completed, cancelled/no-show) and capture timestamps needed for patient waiting times.
-6. Support appointment cancellation and rescheduling with an auditable history rather than overwriting prior events.
-7. Provide daily appointment and queue summaries using persisted, facility-scoped data.
-8. Define and enforce facility-scoped view/create/check-in/assignment/status permissions in server actions and RLS/RPCs; test authorized and denied roles plus cross-facility isolation using only synthetic data in an isolated environment.
-9. Preserve read-only Demo fixtures and the current Live/Demo deployment split.
-
-Phase 2E starts only after schema/permission review and an isolated test environment are available. No Production schema or data changes are included in this preparation.
+- Automated unit tests and TypeScript checks pass; they mock Supabase and are not authenticated database tests.
+- No isolated free Supabase test project or development branch was identifiable. The app's connected project is the only active candidate; other listed projects are paused. Do not use the connected project for synthetic data or migration tests.
+- Before enabling this workflow for real accounts, apply the draft migrations only to an explicitly authorized isolated test project/branch; verify role grants, RLS/direct grants, cross-facility denial, concurrent token allocation, replay, state transitions, and audit rows with synthetic authenticated accounts.
+- Do not mark account-level RLS/permission behavior as verified until those tests pass. Production schema/data remain untouched, and no Production deployment or merge was performed.
 
 ## Subsequent modules
 
@@ -65,6 +53,6 @@ Phase 2E starts only after schema/permission review and an isolated test environ
 ## Global release constraints
 
 - Never modify or recreate the existing Super Administrator account.
-- Do not deploy or merge to Production without approval.
+- Do not merge or deploy to Production without approval.
 - Use synthetic test data only in an explicitly authorized isolated environment.
 - Do not treat the application as ready for real patient data until credential rotation, migration approval, Auth configuration, and account-based RLS/permission tests are confirmed.

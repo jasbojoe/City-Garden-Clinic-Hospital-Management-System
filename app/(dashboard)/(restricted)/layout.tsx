@@ -13,7 +13,7 @@ export default function RestrictedModuleLayout({ children }: { children: ReactNo
       <div>
         <AlertTitle className="text-xl">Clinical modules are unavailable in live mode</AlertTitle>
         <AlertDescription className="mt-2 leading-6">
-          Appointment, queue, consultation, laboratory, pharmacy, billing, admissions, migration, reporting, and other unfinished workflows remain disabled until their live services and permissions are implemented and verified. Demo records are never shown in the authenticated workspace.
+          Consultation, laboratory, pharmacy, billing, admissions, migration, reporting, and other unfinished workflows remain disabled until their live services and permissions are implemented and verified. Appointments and queue use a separate permission-checked live service. Demo records are never shown in the authenticated workspace.
         </AlertDescription>
       </div>
       <div>

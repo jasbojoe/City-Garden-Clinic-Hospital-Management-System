@@ -25,11 +25,23 @@ const actorId = '55555555-5555-4555-8555-555555555555'
 
 type SupabaseMockOptions = {
   duplicateMatches?: Array<{ id: string }>
+  existingRegistrationId?: string
+  retryLookupError?: boolean
   patientFacilityId?: string
 }
 
-function createSupabaseMock({ duplicateMatches = [], patientFacilityId = facilityA }: SupabaseMockOptions = {}) {
+function createSupabaseMock({
+  duplicateMatches = [],
+  existingRegistrationId,
+  retryLookupError = false,
+  patientFacilityId = facilityA,
+}: SupabaseMockOptions = {}) {
   const rpc = vi.fn(async (procedure: string, _args: Record<string, unknown>) => {
+    if (procedure === 'get_patient_registration_result') {
+      return retryLookupError
+        ? { data: null, error: { code: '22023' } }
+        : { data: existingRegistrationId ?? null, error: null }
+    }
     if (procedure === 'register_patient') return { data: patientId, error: null }
     if (procedure === 'update_patient_demographics') return { data: patientId, error: null }
     return { data: null, error: null }
@@ -123,6 +135,37 @@ describe('patient management services', () => {
     expect(supabase.rpc.mock.calls.some(([procedure]) => procedure === 'save_patient_contact')).toBe(false)
   })
 
+  it('returns a committed registration before duplicate review on a safe retry', async () => {
+    const supabase = createSupabaseMock({
+      duplicateMatches: [{ id: patientId }],
+      existingRegistrationId: patientId,
+    })
+    useActor(supabase)
+
+    const result = await createPatient(registration)
+
+    expect(result.error).toBeNull()
+    expect(result.data).toMatchObject({
+      requiresDuplicateConfirmation: false,
+      patientId,
+      possibleDuplicate: false,
+    })
+    expect(supabase.rpc.mock.calls.some(([procedure]) => procedure === 'register_patient')).toBe(false)
+    expect(supabase.from).toHaveBeenCalledWith('patients')
+  })
+
+  it('rejects reuse of a registration key with changed details', async () => {
+    const supabase = createSupabaseMock({ retryLookupError: true })
+    useActor(supabase)
+
+    const result = await createPatient({ ...registration, firstName: 'Different' })
+
+    expect(result.error?.code).toBe('VALIDATION_ERROR')
+    expect(result.error?.message).toContain('already used with different patient details')
+    expect(supabase.from).not.toHaveBeenCalled()
+    expect(supabase.rpc.mock.calls.some(([procedure]) => procedure === 'register_patient')).toBe(false)
+  })
+
   it('returns duplicate confirmation without registering until staff confirms', async () => {
     const supabase = createSupabaseMock({ duplicateMatches: [{ id: patientId }] })
     useActor(supabase)
@@ -131,7 +174,7 @@ describe('patient management services', () => {
 
     expect(result.error).toBeNull()
     expect(result.data).toEqual({ requiresDuplicateConfirmation: true })
-    expect(supabase.rpc).not.toHaveBeenCalled()
+    expect(supabase.rpc.mock.calls.map(([procedure]) => procedure)).toEqual(['get_patient_registration_result'])
   })
 
   it('requires patient registration permission before duplicate lookup or mutation', async () => {
@@ -154,7 +197,7 @@ describe('patient management services', () => {
     const result = await createPatient({ ...registration, allergies: ['Latex'] })
 
     expect(result.error?.message).toContain('allergy')
-    expect(supabase.rpc).not.toHaveBeenCalled()
+    expect(supabase.rpc.mock.calls.map(([procedure]) => procedure)).toEqual(['get_patient_registration_result'])
   })
 
   it('requires contact permission before registering next of kin', async () => {
@@ -168,7 +211,7 @@ describe('patient management services', () => {
     })
 
     expect(result.error?.message).toContain('contact-management permission')
-    expect(supabase.rpc).not.toHaveBeenCalled()
+    expect(supabase.rpc.mock.calls.map(([procedure]) => procedure)).toEqual(['get_patient_registration_result'])
   })
 
   it('updates demographics through the permission-checked RPC', async () => {
@@ -210,20 +253,20 @@ describe('live module route guard', () => {
     vi.mocked(dataMode).mockReturnValue('supabase')
 
     const markup = renderToStaticMarkup(RestrictedModuleLayout({
-      children: createElement('p', null, 'Demo appointment records'),
+      children: createElement('p', null, 'Demo laboratory records'),
     }))
 
     expect(markup).toContain('Clinical modules are unavailable in live mode')
-    expect(markup).not.toContain('Demo appointment records')
+    expect(markup).not.toContain('Demo laboratory records')
   })
 
   it('preserves the existing Demo module rendering', () => {
     vi.mocked(dataMode).mockReturnValue('demo')
 
     const markup = renderToStaticMarkup(RestrictedModuleLayout({
-      children: createElement('p', null, 'Demo appointment records'),
+      children: createElement('p', null, 'Demo laboratory records'),
     }))
 
-    expect(markup).toContain('Demo appointment records')
+    expect(markup).toContain('Demo laboratory records')
   })
 })

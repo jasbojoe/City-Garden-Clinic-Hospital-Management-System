@@ -24,6 +24,7 @@ const statusMap: Record<string, { tone: Tone; label?: string }> = {
   draft: { tone: "amber" },
   scheduled: { tone: "blue" },
   "checked-in": { tone: "teal", label: "Checked in" },
+  "no-show": { tone: "red", label: "No-show" },
   completed: { tone: "green" },
   cancelled: { tone: "red" },
   // queue

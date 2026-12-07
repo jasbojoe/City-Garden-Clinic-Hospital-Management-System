@@ -4,6 +4,20 @@
 
 Authorization is intended to combine an active staff profile, a facility membership, and facility-scoped staff role grants. Sensitive patient clinical access must be explicitly granted; facility access alone is insufficient. Reception and billing roles must not receive clinical-note, diagnosis, or prescription access unless the hospital explicitly approves a documented rule.
 
+## Phase 2E scheduling permission matrix (draft)
+
+The local, unapplied scheduling migration seeds `appointments.view`, `appointments.create`, `appointments.manage`, and `queue.manage` and grants them per facility:
+
+| Role | Appointment view | Create | Manage / check in / cancel / reschedule | Queue manage |
+| --- | --- | --- | --- | --- |
+| Hospital administrator | Yes | Yes | Yes | Yes |
+| Receptionist | Yes | Yes | Yes | No |
+| Doctor | Yes | No | No | Yes |
+| Nurse | Yes | No | No | Yes |
+| Super administrator | Existing cross-facility grants | Existing cross-facility grants | Existing cross-facility grants | Existing cross-facility grants |
+
+Patient-name reads additionally require `patients.read_demographics`; every RPC rechecks permissions and facility relationships in the database. New appointment/queue tables enable RLS, grant no direct API table access, and are read or changed only through fixed-search-path security-definer RPCs. This role mapping is a proposed implementation default, not an operator-approved clinical policy. It has not been applied or validated with authenticated accounts.
+
 ## Required database controls
 
 - Enable RLS on all operational tables; default deny.

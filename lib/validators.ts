@@ -22,10 +22,40 @@ export const PatientInsertSchema = z.object({
 export const AppointmentInsertSchema = z.object({
   patientId: z.string().uuid(),
   facilityId: z.string().uuid(),
-  departmentId: z.string().uuid().nullable().optional(),
+  departmentId: z.string().uuid(),
   staffId: z.string().uuid().nullable().optional(),
   scheduledAt: z.string().datetime(),
   status: z.enum(['scheduled', 'checked-in', 'completed', 'cancelled']).default('scheduled'),
+})
+
+export const AppointmentCreateSchema = z.object({
+  requestId: z.string().uuid(),
+  facilityId: z.string().uuid(),
+  patientId: z.string().uuid(),
+  departmentId: z.string().uuid(),
+  staffId: z.string().uuid().nullable(),
+  scheduledAt: z.string().datetime(),
+  appointmentType: z.enum(['consultation', 'follow_up', 'new_patient', 'procedure', 'telemedicine', 'walk_in']),
+}).strict()
+
+export const AppointmentRescheduleSchema = z.object({
+  appointmentId: z.string().uuid(),
+  facilityId: z.string().uuid(),
+  scheduledAt: z.string().datetime(),
+}).strict()
+
+export const AppointmentActionSchema = z.object({
+  appointmentId: z.string().uuid(),
+  facilityId: z.string().uuid(),
+}).strict()
+
+export const QueueUpdateSchema = z.object({
+  queueEntryId: z.string().uuid(),
+  facilityId: z.string().uuid(),
+  status: z.enum(['in_consultation', 'completed', 'cancelled', 'no_show']).nullable().optional(),
+  priority: z.enum(['normal', 'urgent', 'emergency']).nullable().optional(),
+}).strict().refine((value) => value.status != null || value.priority != null, {
+  message: 'Choose a queue status or priority update.',
 })
 
 export const EncounterInsertSchema = z.object({
@@ -146,6 +176,10 @@ export type LoginInput = z.infer<typeof LoginSchema>
 export type PasswordResetRequest = z.infer<typeof PasswordResetRequestSchema>
 export type PasswordReset = z.infer<typeof PasswordResetSchema>
 export type AppointmentInsert = z.infer<typeof AppointmentInsertSchema>
+export type AppointmentCreate = z.infer<typeof AppointmentCreateSchema>
+export type AppointmentReschedule = z.infer<typeof AppointmentRescheduleSchema>
+export type AppointmentAction = z.infer<typeof AppointmentActionSchema>
+export type QueueUpdate = z.infer<typeof QueueUpdateSchema>
 export type EncounterInsert = z.infer<typeof EncounterInsertSchema>
 export type PrescriptionInsert = z.infer<typeof PrescriptionInsertSchema>
 export type InvoiceInsert = z.infer<typeof InvoiceInsertSchema>

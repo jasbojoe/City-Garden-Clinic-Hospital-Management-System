@@ -401,6 +401,12 @@ export async function createPatient(input: unknown): Promise<ServiceResult<Creat
         city: parsed.data.city || null,
         region: parsed.data.region || null,
         country: parsed.data.country,
+        next_of_kin: parsed.data.nextOfKin ? {
+          full_name: parsed.data.nextOfKin.fullName,
+          relationship: parsed.data.nextOfKin.relationship || null,
+          phone: parsed.data.nextOfKin.phone,
+          address: null,
+        } : null,
       },
       p_emergency_contact: parsed.data.emergencyContact ? {
         full_name: parsed.data.emergencyContact.fullName,
@@ -416,20 +422,6 @@ export async function createPatient(input: unknown): Promise<ServiceResult<Creat
     }
 
     let warning: string | undefined
-    if (parsed.data.nextOfKin) {
-      const { error: contactError } = await actor.supabase.rpc('save_patient_contact', {
-        p_patient_id: patientId,
-        p_contact_id: null,
-        p_contact_type: 'next_of_kin',
-        p_full_name: parsed.data.nextOfKin.fullName,
-        p_relationship: parsed.data.nextOfKin.relationship || null,
-        p_phone: parsed.data.nextOfKin.phone,
-        p_address: null,
-        p_is_primary: false,
-      })
-      if (contactError) warning = 'Patient was registered, but the next-of-kin contact was not saved. Add it from the patient profile.'
-    }
-
     const { data: savedPatient, error: readError } = await actor.supabase
       .from('patients')
       .select('mrn')

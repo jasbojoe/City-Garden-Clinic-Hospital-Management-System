@@ -44,6 +44,18 @@ begin
     raise exception using errcode = '22023', message = 'Allergies must be an array.';
   end if;
 
+  if p_patient ? 'next_of_kin' and (p_patient -> 'next_of_kin') <> 'null'::jsonb then
+    if pg_catalog.jsonb_typeof(p_patient -> 'next_of_kin') <> 'object'
+      or nullif(pg_catalog.btrim(p_patient #>> '{next_of_kin,full_name}'), '') is null
+      or nullif(pg_catalog.btrim(p_patient #>> '{next_of_kin,phone}'), '') is null then
+      raise exception using errcode = '22023', message = 'Next-of-kin contact details are invalid.';
+    end if;
+
+    if not public.has_permission('patients.contacts.manage', p_facility_id) then
+      raise exception using errcode = '42501', message = 'Patient contact management is not permitted.';
+    end if;
+  end if;
+
   if pg_catalog.jsonb_array_length(p_allergies) > 0
     and not public.has_permission('patients.allergies.record', p_facility_id) then
     raise exception using errcode = '42501', message = 'Patient allergy recording is not permitted.';
@@ -84,6 +96,18 @@ begin
       pg_catalog.btrim(p_emergency_contact ->> 'phone'),
       nullif(pg_catalog.btrim(p_emergency_contact ->> 'address'), ''),
       true
+    );
+  end if;
+
+  if p_patient ? 'next_of_kin' and (p_patient -> 'next_of_kin') <> 'null'::jsonb then
+    insert into public.patient_contacts (patient_id, contact_type, full_name, relationship, phone, address, is_primary)
+    values (
+      v_patient_id, 'next_of_kin',
+      pg_catalog.btrim(p_patient #>> '{next_of_kin,full_name}'),
+      nullif(pg_catalog.btrim(p_patient #>> '{next_of_kin,relationship}'), ''),
+      pg_catalog.btrim(p_patient #>> '{next_of_kin,phone}'),
+      nullif(pg_catalog.btrim(p_patient #>> '{next_of_kin,address}'), ''),
+      false
     );
   end if;
 

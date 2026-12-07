@@ -1,12 +1,9 @@
 import type { ReactNode } from "react"
-import Link from "next/link"
 import { redirect } from "next/navigation"
 
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/hms/app-sidebar"
 import { Topbar } from "@/components/hms/topbar"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
 import { dataMode } from "@/lib/services/result"
 import { createClient } from "@/lib/supabase/server"
 
@@ -56,21 +53,7 @@ export default async function DashboardLayout({
         <AppSidebar profile={profile} />
         <SidebarInset>
           <Topbar profile={profile} />
-          <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">
-            <Alert role="status" className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6 text-card-foreground md:p-8">
-              <div>
-                <AlertTitle className="text-xl">Clinical modules are unavailable in live mode</AlertTitle>
-                <AlertDescription className="mt-2 leading-6">
-                  Patient, appointment, consultation, laboratory, pharmacy, billing, admissions, migration, and reporting workflows remain disabled until their live services and permissions are implemented and verified. Demo records are never shown in the authenticated workspace.
-                </AlertDescription>
-              </div>
-              <div>
-                <Button variant="outline" render={<Link href="/staff" />}>
-                  Open staff management
-                </Button>
-              </div>
-            </Alert>
-          </main>
+          <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">{children}</main>
         </SidebarInset>
       </SidebarProvider>
     )

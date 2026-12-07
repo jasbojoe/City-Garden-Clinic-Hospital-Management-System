@@ -1,8 +1,9 @@
 'use client'
 
+import Link from 'next/link'
 import { useTransition, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, Check, RefreshCw, Timer, Users } from 'lucide-react'
+import { ArrowRight, Check, RefreshCw, Stethoscope, Timer, Users } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { updateQueueEntryAction } from '@/app/(dashboard)/(operational)/actions'
@@ -69,10 +70,10 @@ export function QueueWorkspaceView({ workspace }: { workspace: QueueWorkspace })
       </div>
 
       <div className="grid gap-6 xl:grid-cols-4">
-        <QueueColumn title="Waiting" entries={waiting} facilityId={workspace.selectedFacilityId} canManage={workspace.canManageQueue} />
-        <QueueColumn title="In consultation" entries={inConsultation} facilityId={workspace.selectedFacilityId} canManage={workspace.canManageQueue} />
-        <QueueColumn title="Completed" entries={completed} facilityId={workspace.selectedFacilityId} canManage={false} />
-        <QueueColumn title="Closed / no-show" entries={closed} facilityId={workspace.selectedFacilityId} canManage={false} />
+        <QueueColumn title="Waiting" entries={waiting} facilityId={workspace.selectedFacilityId} serviceDate={workspace.serviceDate} canManage={workspace.canManageQueue} canStartEncounters={workspace.canStartEncounters} />
+        <QueueColumn title="In consultation" entries={inConsultation} facilityId={workspace.selectedFacilityId} serviceDate={workspace.serviceDate} canManage={workspace.canManageQueue} canStartEncounters={workspace.canStartEncounters} />
+        <QueueColumn title="Completed" entries={completed} facilityId={workspace.selectedFacilityId} serviceDate={workspace.serviceDate} canManage={false} canStartEncounters={false} />
+        <QueueColumn title="Closed / no-show" entries={closed} facilityId={workspace.selectedFacilityId} serviceDate={workspace.serviceDate} canManage={false} canStartEncounters={false} />
       </div>
     </div>
   )
@@ -97,12 +98,16 @@ function QueueColumn({
   title,
   entries,
   facilityId,
+  serviceDate,
   canManage,
+  canStartEncounters,
 }: {
   title: string
   entries: QueueEntry[]
   facilityId: string
+  serviceDate: string
   canManage: boolean
+  canStartEncounters: boolean
 }) {
   return (
     <Card>
@@ -115,14 +120,14 @@ function QueueColumn({
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {entries.length ? entries.map((entry) => (
-          <QueueCard key={entry.id} entry={entry} facilityId={facilityId} canManage={canManage} />
+          <QueueCard key={entry.id} entry={entry} facilityId={facilityId} serviceDate={serviceDate} canManage={canManage} canStartEncounters={canStartEncounters} />
         )) : <p className="py-6 text-center text-sm text-muted-foreground">No patients</p>}
       </CardContent>
     </Card>
   )
 }
 
-function QueueCard({ entry, facilityId, canManage }: { entry: QueueEntry; facilityId: string; canManage: boolean }) {
+function QueueCard({ entry, facilityId, serviceDate, canManage, canStartEncounters }: { entry: QueueEntry; facilityId: string; serviceDate: string; canManage: boolean; canStartEncounters: boolean }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
 
@@ -172,6 +177,11 @@ function QueueCard({ entry, facilityId, canManage }: { entry: QueueEntry; facili
         </div>
         <Badge variant="outline">{entry.status.replaceAll('_', ' ')}</Badge>
       </div>
+      {canStartEncounters && (entry.status === 'waiting' || entry.status === 'in_consultation') ? (
+        <Button size="sm" variant="secondary" nativeButton={false} render={<Link href={`/consultations?facilityId=${facilityId}&date=${serviceDate}&appointmentId=${entry.appointmentId}&queueEntryId=${entry.id}`} />}>
+          <Stethoscope data-icon="inline-start" />Open clinical workspace
+        </Button>
+      ) : null}
       {canManage ? (
         <div className="flex flex-col gap-3 border-t pt-3">
           <Field>
@@ -190,7 +200,7 @@ function QueueCard({ entry, facilityId, canManage }: { entry: QueueEntry; facili
             </select>
           </Field>
           <div className="flex flex-wrap gap-2">
-            {entry.status === 'waiting' ? (
+            {entry.status === 'waiting' && !canStartEncounters ? (
               <>
                 <Button size="sm" disabled={isPending} onClick={() => update('in_consultation', null)}>
                   <ArrowRight data-icon="inline-start" />Call in
@@ -202,11 +212,11 @@ function QueueCard({ entry, facilityId, canManage }: { entry: QueueEntry; facili
                   if (window.confirm('Cancel this queue entry? The appointment will be marked cancelled.')) update('cancelled', null)
                 }}>Cancel entry</Button>
               </>
-            ) : (
+            ) : entry.status === 'in_consultation' && !canStartEncounters ? (
               <Button size="sm" disabled={isPending} onClick={() => update('completed', null)}>
                 <Check data-icon="inline-start" />Complete visit
               </Button>
-            )}
+            ) : null}
           </div>
         </div>
       ) : null}

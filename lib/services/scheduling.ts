@@ -23,6 +23,7 @@ export type SchedulingFacility = {
   canCreateAppointments: boolean
   canManageAppointments: boolean
   canManageQueue: boolean
+  canStartEncounters: boolean
 }
 
 export type SchedulingOption = {
@@ -87,6 +88,7 @@ export type AppointmentWorkspace = {
   canCreateAppointments: boolean
   canManageAppointments: boolean
   canManageQueue: boolean
+  canStartEncounters: boolean
 }
 
 export type QueueWorkspace = {
@@ -95,6 +97,7 @@ export type QueueWorkspace = {
   serviceDate: string
   entries: QueueEntry[]
   canManageQueue: boolean
+  canStartEncounters: boolean
 }
 
 export type SchedulingMutation = { id: string }
@@ -190,12 +193,14 @@ async function getSchedulingAccess(): Promise<ServiceResult<SchedulingAccess>> {
     if (facilitiesError) return serviceError('Authorized scheduling facilities could not be loaded.')
 
     const facilities = await Promise.all((facilityRows ?? []).map(async (facility) => {
-      const [canView, canReadPatients, canCreateAppointments, canManageAppointments, canManageQueue] = await Promise.all([
+      const [canView, canReadPatients, canCreateAppointments, canManageAppointments, canManageQueue, canViewClinical, canWriteClinical] = await Promise.all([
         hasStaffPermission(actor.supabase, 'appointments.view', facility.id),
         hasStaffPermission(actor.supabase, 'patients.read_demographics', facility.id),
         hasStaffPermission(actor.supabase, 'appointments.create', facility.id),
         hasStaffPermission(actor.supabase, 'appointments.manage', facility.id),
         hasStaffPermission(actor.supabase, 'queue.manage', facility.id),
+        hasStaffPermission(actor.supabase, 'clinical.view', facility.id),
+        hasStaffPermission(actor.supabase, 'clinical.write', facility.id),
       ])
 
       if (!canView || !canReadPatients) return null
@@ -204,6 +209,7 @@ async function getSchedulingAccess(): Promise<ServiceResult<SchedulingAccess>> {
         canCreateAppointments: canCreateAppointments && canReadPatients,
         canManageAppointments,
         canManageQueue,
+        canStartEncounters: canViewClinical && canWriteClinical,
       }
     }))
 
@@ -289,6 +295,7 @@ export async function getAppointmentWorkspace(input: unknown = {}): Promise<Serv
         canCreateAppointments: facility.canCreateAppointments,
         canManageAppointments: facility.canManageAppointments,
         canManageQueue: facility.canManageQueue,
+        canStartEncounters: facility.canStartEncounters,
       },
       error: null,
     }
@@ -337,6 +344,7 @@ export async function getQueueWorkspace(input: unknown = {}): Promise<ServiceRes
           waitMinutes: row.wait_minutes,
         })),
         canManageQueue: facility.canManageQueue,
+        canStartEncounters: facility.canStartEncounters,
       },
       error: null,
     }

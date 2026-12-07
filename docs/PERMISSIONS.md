@@ -18,6 +18,18 @@ The local, unapplied scheduling migration seeds `appointments.view`, `appointmen
 
 Patient-name reads additionally require `patients.read_demographics`; every RPC rechecks permissions and facility relationships in the database. New appointment/queue tables enable RLS, grant no direct API table access, and are read or changed only through fixed-search-path security-definer RPCs. This role mapping is a proposed implementation default, not an operator-approved clinical policy. It has not been applied or validated with authenticated accounts.
 
+## Phase 2F clinical permission matrix (draft; not operator-approved)
+
+| Role | View clinical records | Nursing assessment | Doctor consultation/orders | Finalize | Addendum / cancel |
+| --- | --- | --- | --- | --- | --- |
+| Hospital administrator | Yes | Yes | Yes | Yes | Yes |
+| Doctor | Yes | Yes | Yes | Yes | Yes |
+| Nurse | Yes | Yes | No | No | No |
+| Receptionist, billing, other roles | No | No | No | No | No |
+| Super administrator | Yes (explicit draft grant) | Yes (explicit draft grant) | Yes (explicit draft grant) | Yes (explicit draft grant) | Yes (explicit draft grant) |
+
+The draft migration adds `clinical.consult`, `clinical.amend`, and `clinical.cancel` alongside the existing `clinical.view`, `clinical.write`, and `clinical.finalize` permissions. Every clinical RPC rechecks the relevant permission against the actual encounter facility. This proposed mapping has not been applied or verified with authenticated accounts; facility and role allow/deny testing remains a release gate.
+
 ## Required database controls
 
 - Enable RLS on all operational tables; default deny.

@@ -1,12 +1,12 @@
-# Implementation Status — Phase 2E in progress
+# Implementation Status — Phase 2F in progress
 
 Updated: 2026-12-07
 
 ## Current state
 
-Phase 2D patient management is the parent implementation on `v0/phase-2d-patient-management` (PR #7). This dependent branch, `v0/phase-2e-appointments-queue`, carries a Phase 2D retry-safety improvement and implements the Phase 2E scheduling/queue code. The UI and SQL migration are local code only: no Supabase schema or data was changed.
+Phase 2D patient management is the parent implementation on `v0/phase-2d-patient-management` (PR #7). Phase 2E is implemented on `v0/phase-2e-appointments-queue` at commit `0605905`. Phase 2F is being built on a dependent branch based on Phase 2E. Its schema and app changes are local draft code only: the connected Supabase project and Production have not been changed.
 
-Preview/Development remain on read-only Demo data. Live appointment and queue routes require an active staff session, the scheduling readiness RPC, facility-scoped permissions, and permission-checked database RPCs. They return a closed/unavailable state when the migration is absent or access is denied; they never fall back to Demo fixtures in Live mode.
+Preview/Development remain read-only Demo. Live appointment, queue, and clinical routes require an active staff session, their readiness RPC, facility-scoped permissions, and permission-checked database RPCs. They return a closed/unavailable state when migrations are absent or access is denied; they never fall back to Demo fixtures in Live mode.
 
 ## Implemented
 
@@ -26,7 +26,7 @@ Preview/Development remain on read-only Demo data. Live appointment and queue ro
 - Security-definer RPCs use empty `search_path`, validate facility relationships and transitions, write append-only audit events, and are the only API path to the new tables. Direct API table grants are revoked and RLS is enabled.
 - Permission matrix in the draft migration: hospital administrators manage scheduling and queue; receptionists view/create/manage appointments; doctors and nurses view appointments and manage queue; super administrators inherit the explicit scheduling permissions.
 
-## Validation
+## Phase 2E validation
 
 - `pnpm test`: passed — 19 unit tests, including retry idempotency, changed-payload rejection, server-side permission checks, Demo read-only behavior, and fail-closed migration readiness.
 - `pnpm typecheck`: passed after refreshing Next.js route types.
@@ -35,6 +35,19 @@ Preview/Development remain on read-only Demo data. Live appointment and queue ro
 - ESLint could not run because the repository does not include the ESLint package.
 - Read-only Supabase inspection found no appointment/queue tables or development branches. No isolated free test project was identifiable; the only active candidate is the app's connected project and the other listed projects are paused. No project was created and no database migration, sample data, or account was changed.
 - Authenticated RLS/role-matrix tests have not run. Unit tests mock Supabase and do not validate actual database grants, RPC behavior, or audit rows.
+
+## Phase 2F — encounter workspace
+
+- Facility- and role-gated encounter queue and detail service, with duplicate-safe encounter start from appointment/queue, generated references, and waiting/in-progress/completed/cancelled workflow.
+- Nursing assessment captures vitals, pain, complaint, and observations; timestamps and recorder are database-controlled, BMI is generated from height/weight, and prior assessments remain visible.
+- Consultation notes capture history, examination, findings, clinician-entered diagnosis/differential, plan, and follow-up. Draft saves append revisions; finalization is restricted; finalized content cannot be edited/deleted; controlled amendments are append-only addenda.
+- Structured lab, medication, referral, and follow-up order records are prepared for Phase 2G fulfillment; this module does not simulate laboratory results or medication dispensing.
+- Encounter completion/cancellation synchronizes appointment and queue state in one database transaction. The clinical migration overrides queue updates to prevent bypassing an active encounter workflow.
+- Demo consultation screen is explicitly read-only. Appointment and queue routes link into the live workspace only for staff with clinical view/write capability.
+- Draft migration: `supabase/migrations/202612070004_clinical_encounters.sql`. It depends on `202612070003_scheduling_queue.sql` and has not been applied to any Supabase database.
+- `pnpm typecheck`: passed. `pnpm test`: passed — 26 tests across 3 files. `pnpm build`: passed; `/consultations` is dynamically rendered.
+- Demo browser verification passed at 1600×851 and 375×812. The read-only notice and patient selection were checked; the mobile viewport had no horizontal overflow. No authenticated Live-mode browser test was run.
+- Authenticated database/RLS/role/facility tests remain outstanding; the current unit tests mock Supabase and do not prove transaction or authorization behavior.
 
 ## Outstanding release gates
 

@@ -21,7 +21,7 @@ Phase 2D implementation is the parent branch `v0/phase-2d-patient-management` (P
 - Apply pending patient migrations only to an explicitly authorized test environment. Do not apply them to Production without explicit approval.
 - Confirm coordinated credential rotation for the previously reported exposure, verify Supabase Auth public-signup/MFA settings, and complete the role/facility authorization matrix.
 
-## Current milestone — Phase 2E: Appointments and Queue
+## Completed milestone — Phase 2E: Appointments and Queue
 
 Implementation is on the dependent branch `v0/phase-2e-appointments-queue`. The connected database schema was inspected read-only and has no appointment or queue tables. A local migration draft, server services/actions, permission checks, and Live route UI are implemented. **No Supabase migration, synthetic data, account, or project was created or changed.**
 
@@ -42,13 +42,32 @@ Implementation is on the dependent branch `v0/phase-2e-appointments-queue`. The 
 - Before enabling this workflow for real accounts, apply the draft migrations only to an explicitly authorized isolated test project/branch; verify role grants, RLS/direct grants, cross-facility denial, concurrent token allocation, replay, state transitions, and audit rows with synthetic authenticated accounts.
 - Do not mark account-level RLS/permission behavior as verified until those tests pass. Production schema/data remain untouched, and no Production deployment or merge was performed.
 
+## Current milestone — Phase 2F: Encounter and Clinical Consultation Workspace
+
+Implementation is on a dependent development branch based on `v0/phase-2e-appointments-queue`. The local draft `supabase/migrations/202612070004_clinical_encounters.sql` depends on the Phase 2E scheduling migration. It has not been applied to the connected Supabase project or Production, and no synthetic patient, staff account, paid infrastructure, or Super Administrator was created or modified.
+
+### Implemented in code
+
+- Encounter start from checked-in appointment or queue; unique database-generated reference; duplicate-safe start; waiting, in-progress, completed, and cancelled states.
+- Nursing assessment with bounded vital validation, timestamp/author, missing-value labels, and server-generated BMI.
+- Clinical notes with draft revisions, role-gated finalization, immutable finalized content, and permission-gated append-only addenda.
+- Structured laboratory, medication, referral, and follow-up orders. The encounter layer records requested orders only; it does not claim laboratory results or medication dispensing.
+- Atomic completion/cancellation of linked encounter, appointment, and queue state, with audit events. Direct queue completion is blocked while a clinical encounter is active.
+- Facility- and permission-checked server services/RPC draft, read-only Demo UI, patient history/allergy context, and appointment/queue entry links.
+
+### Phase 2F release gates
+
+- Build and Demo browser checks passed; automated unit tests mock Supabase and do not validate actual database policies or transactions.
+- Apply the draft migrations only to an explicitly authorized isolated Supabase test environment, in Phase 2E then Phase 2F order. Do not apply them to Production without explicit approval.
+- Run authenticated role allow/deny, cross-facility, encounter-idempotency, concurrency, finalization/immutability, queue synchronization, audit, and order-payload tests with approved synthetic staff accounts.
+- Keep the existing credential-rotation, Supabase Auth configuration, and account permission-matrix release gates in place.
+
 ## Subsequent modules
 
-1. **Phase 2F — Encounter workspace:** encounters, vitals, notes, diagnoses, orders, and follow-up; clinical access remains permission-scoped.
-2. **Phase 2G — Laboratory and pharmacy:** orders, results, verification, dispensing, inventory, and audit workflows.
-3. **Phase 2H — Billing and admissions:** invoices/payments, wards/beds, admissions, and transactional controls.
-4. **Phase 2I — Records migration:** migration tracking, document controls, and verification workflow.
-5. **Phase 2J — Operational readiness:** privacy review, monitoring, recovery, role-matrix regression, and release approvals.
+1. **Phase 2G — Laboratory and Pharmacy:** order fulfillment, results, verification, dispensing, inventory, and audit workflows.
+2. **Phase 2H — Billing and Admissions:** invoices/payments, wards/beds, admissions, and transactional controls.
+3. **Phase 2I — Records Migration:** migration tracking, document controls, and verification workflow.
+4. **Phase 2J — Operational Readiness:** privacy review, monitoring, recovery, role-matrix regression, and release approvals.
 
 ## Global release constraints
 

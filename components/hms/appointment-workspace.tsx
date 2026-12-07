@@ -1,8 +1,9 @@
 'use client'
 
 import { useState, useTransition, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { CalendarPlus, Check, Clock3, History, RefreshCw, UserRound } from 'lucide-react'
+import { CalendarPlus, Check, Clock3, History, RefreshCw, Stethoscope, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 
 import {
@@ -176,7 +177,9 @@ export function AppointmentWorkspaceView({ workspace }: { workspace: Appointment
               key={appointment.id}
               appointment={appointment}
               facilityId={workspace.selectedFacilityId}
+              serviceDate={workspace.serviceDate}
               canManageAppointments={workspace.canManageAppointments}
+              canStartEncounters={workspace.canStartEncounters}
             />
           )) : (
             <div className="rounded-lg border border-dashed p-8 text-center">
@@ -209,11 +212,15 @@ function SummaryCard({ title, value, caption, icon }: { title: string; value: nu
 function AppointmentRow({
   appointment,
   facilityId,
+  serviceDate,
   canManageAppointments,
+  canStartEncounters,
 }: {
   appointment: ScheduledAppointment
   facilityId: string
+  serviceDate: string
   canManageAppointments: boolean
+  canStartEncounters: boolean
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -271,6 +278,11 @@ function AppointmentRow({
             Cancel
           </Button>
         </div>
+      ) : null}
+      {canStartEncounters && appointment.status === 'checked_in' ? (
+        <Button size="sm" variant="secondary" nativeButton={false} render={<Link href={`/consultations?facilityId=${facilityId}&date=${serviceDate}&appointmentId=${appointment.id}`} />}>
+          <Stethoscope data-icon="inline-start" />Open clinical workspace
+        </Button>
       ) : null}
       {appointment.history.length ? (
         <details className="w-full md:w-auto">

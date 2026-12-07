@@ -68,6 +68,118 @@ export const EncounterInsertSchema = z.object({
   status: z.enum(['open', 'draft', 'completed', 'cancelled']).default('open'),
 })
 
+export const StartEncounterSchema = z.object({
+  facilityId: z.string().uuid(),
+  appointmentId: z.string().uuid(),
+  queueEntryId: z.string().uuid().nullable().optional(),
+}).strict()
+
+const vitalField = (minimum: number, maximum: number) =>
+  z.number().finite().min(minimum).max(maximum).nullable().optional()
+
+export const EncounterAssessmentSchema = z.object({
+  encounterId: z.string().uuid(),
+  facilityId: z.string().uuid(),
+  systolicBloodPressure: vitalField(40, 300),
+  diastolicBloodPressure: vitalField(20, 200),
+  temperatureCelsius: vitalField(25, 45),
+  pulseBpm: vitalField(20, 300),
+  respiratoryRateBpm: vitalField(5, 80),
+  oxygenSaturationPercent: vitalField(0, 100),
+  weightKg: vitalField(0.2, 500),
+  heightCm: vitalField(20, 250),
+  painScore: z.number().int().min(0).max(10).nullable().optional(),
+  presentingComplaint: z.string().trim().max(2000).optional(),
+  nursingObservations: z.string().trim().max(5000).optional(),
+}).strict().refine((value) => Object.entries(value).some(([key, field]) =>
+  key !== 'encounterId' && key !== 'facilityId' && field !== undefined && field !== null && field !== ''), {
+  message: 'Record at least one vital sign, complaint, or observation.',
+})
+
+export const ClinicalNoteSchema = z.object({
+  encounterId: z.string().uuid(),
+  facilityId: z.string().uuid(),
+  historyOfPresentIllness: z.string().trim().max(5000).optional(),
+  medicalHistory: z.string().trim().max(5000).optional(),
+  surgicalHistory: z.string().trim().max(5000).optional(),
+  clinicalExamination: z.string().trim().max(5000).optional(),
+  clinicalFindings: z.string().trim().max(5000).optional(),
+  diagnosis: z.string().trim().max(1000).optional(),
+  differentialDiagnosis: z.string().trim().max(2000).optional(),
+  treatmentPlan: z.string().trim().max(5000).optional(),
+  clinicalNotes: z.string().trim().max(10000).optional(),
+  followUpInstructions: z.string().trim().max(3000).optional(),
+}).strict().refine((value) => Object.entries(value).some(([key, field]) =>
+  key !== 'encounterId' && key !== 'facilityId' && field !== undefined && field !== ''), {
+  message: 'Add clinical content before saving a draft.',
+})
+
+const orderCommonSchema = z.object({
+  encounterId: z.string().uuid(),
+  facilityId: z.string().uuid(),
+  orderName: z.string().trim().min(1).max(160),
+})
+
+export const EncounterOrderSchema = z.discriminatedUnion('orderType', [
+  orderCommonSchema.extend({
+    orderType: z.literal('lab_test'),
+    details: z.object({
+      testCode: z.string().trim().min(1).max(80),
+      priority: z.enum(['routine', 'urgent']).default('routine'),
+      instructions: z.string().trim().max(1000).optional(),
+    }).strict(),
+  }).strict(),
+  orderCommonSchema.extend({
+    orderType: z.literal('medication'),
+    details: z.object({
+      medicineName: z.string().trim().min(1).max(160),
+      strength: z.string().trim().max(80).optional(),
+      dose: z.string().trim().min(1).max(120),
+      route: z.string().trim().min(1).max(80),
+      frequency: z.string().trim().min(1).max(120),
+      duration: z.string().trim().max(120).optional(),
+      instructions: z.string().trim().max(1000).optional(),
+    }).strict(),
+  }).strict(),
+  orderCommonSchema.extend({
+    orderType: z.literal('referral'),
+    details: z.object({
+      service: z.string().trim().min(1).max(160),
+      reason: z.string().trim().min(1).max(1000),
+    }).strict(),
+  }).strict(),
+  orderCommonSchema.extend({
+    orderType: z.literal('follow_up'),
+    details: z.object({
+      recommendedDate: z.string().date().nullable().optional(),
+      instructions: z.string().trim().max(1000).optional(),
+    }).strict(),
+  }).strict(),
+])
+
+export const EncounterWorkspaceQuerySchema = z.object({
+  facilityId: z.string().uuid().optional(),
+  date: z.string().date().optional(),
+  appointmentId: z.string().uuid().optional(),
+  queueEntryId: z.string().uuid().optional(),
+  encounterId: z.string().uuid().optional(),
+}).strict().refine((value) => Number(Boolean(value.appointmentId)) + Number(Boolean(value.queueEntryId)) + Number(Boolean(value.encounterId)) <= 1, {
+  message: 'Select one appointment, queue entry, or encounter.',
+})
+
+export const EncounterIdActionSchema = z.object({
+  encounterId: z.string().uuid(),
+  facilityId: z.string().uuid(),
+}).strict()
+
+export const EncounterCancellationSchema = EncounterIdActionSchema.extend({
+  reason: z.string().trim().min(5).max(1000),
+}).strict()
+
+export const EncounterAddendumSchema = EncounterIdActionSchema.extend({
+  content: z.string().trim().min(1).max(5000),
+}).strict()
+
 export const PrescriptionInsertSchema = z.object({
   encounterId: z.string().uuid(),
   patientId: z.string().uuid(),

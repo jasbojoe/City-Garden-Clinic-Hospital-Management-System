@@ -20,7 +20,7 @@ Phase 2D implementation is on `v0/phase-2d-patient-management`. Patient routes n
 - Nine automated tests cover registration, idempotent next-of-kin retry payload, duplicate confirmation, registration/allergy/contact permission checks, demographic editing, facility isolation, live-module blocking, and preserved Demo rendering. Service authorization tests mock Supabase; they are not authenticated database tests.
 - `pnpm typecheck`, `pnpm build`, and the seven service tests pass. The build includes `/patients`, `/patients/[id]`, `/patients/[id]/edit`, and `/patients/new`; all existing Demo routes remain present.
 - Browser smoke checks confirmed `/patients` and `/appointments` render in Preview/Demo at 1600×851. No authenticated Production-mode browser test was possible.
-- Read-only schema review confirmed the pending migration's patient/contact columns and permission codes exist. The connected database is the Production target; the migration is not recorded there and the current registration RPC lacks its new allergy guard. No migration, data write, or test record was applied to Production.
+- Read-only schema review confirmed the pending migration's patient/contact columns and permission codes exist. The connected database is the Production target; the current registration RPC lacks the new allergy guard, confirming that the review migration is unapplied there. No migration, data write, or test record was applied to Production.
 - The connected Supabase project has no development branches. No isolated authenticated test environment is currently available.
 
 ### Remaining Phase 2D release gates

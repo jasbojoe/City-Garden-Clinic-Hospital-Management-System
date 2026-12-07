@@ -21,7 +21,7 @@ Phase 2D code is ready for review on `v0/phase-2d-patient-management`. Live pati
 - `pnpm typecheck`: passed.
 - `pnpm build`: passed; all patient routes and existing module routes were generated.
 - Browser smoke checks: `/patients` and `/appointments` displayed correctly in read-only Preview/Demo at 1600×851. Authenticated live browser checks were not run.
-- Read-only Supabase review: migration-compatible patient/contact columns and permission codes exist; the target migration version is not recorded, and the live `register_patient` definition still lacks the allergy permission check. No data rows were inspected or changed, and no DDL was applied.
+- Read-only Supabase review: migration-compatible patient/contact columns and permission codes exist; the live `register_patient` definition still lacks the allergy permission check, confirming the review migration is unapplied there. No data rows were inspected or changed, and no DDL was applied.
 - Appointment/queue review: current UI uses Demo fixtures/local state; the connected database has no appointment/queue tables or policies. Existing permission constants cover appointment view/create, but queue permissions and a role matrix are not yet established.
 
 ## Outstanding release gates
